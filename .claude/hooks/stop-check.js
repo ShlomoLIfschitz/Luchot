@@ -9,12 +9,16 @@
 // Files are grouped by the git checkout they live in (the project, or a worktree such as
 // <project>/.claude/worktrees/<name>/): each checkout needs its own work log update, and
 // git status runs there. The config is always read from the project.
-// Also suggests a new session when the transcript gets long (never blocks).
+// Also suggests a new session (never blocks): every turn once the transcript passes
+// longSessionBytes, and once per work log entry write when it passes taskEndBytes
+// (a task just closed: the natural point to switch).
 //
 // Config (optional): .claude/workflow.json
-//   { "workLog": "WORK_LOG.md", "workLogDir": "docs/worklog", "requireCommit": true, "stopMode": "remind", "longSessionBytes": 3145728 }
+//   { "workLog": "WORK_LOG.md", "workLogDir": "docs/worklog", "requireCommit": true, "stopMode": "remind" }
+//   Size keys are best left to the defaults in lib.js: longSessionBytes 1258291 (1.2 MB), taskEndBytes 629146 (0.6 MB).
 
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const { spawnSync } = require('child_process');
 const { readStdin, projectDir, workflowConfig, readChanged, changedSince, isInside, worktreeRoot, samePath, logEvent } = require('./lib');
@@ -38,12 +42,37 @@ function uncommitted(dir, files) {
   return r.stdout.split(/\r?\n/).filter(Boolean).map(l => l.slice(3));
 }
 
-function longSessionNote(input, cfg) {
-  try {
-    if (input.transcript_path && fs.statSync(input.transcript_path).size > cfg.longSessionBytes) {
-      return 'Long session. If a heavy task just finished, start the next one in a new session (see "Session boundaries" in CLAUDE.md).';
-    }
-  } catch { /* no transcript */ }
+// The newest work log entry this session wrote (path + mtime), or null.
+function entryWritten(changed, dir, cfg) {
+  let best = null;
+  for (const f of changed) {
+    if (!/\.md$/i.test(f) || /_TEMPLATE\.md$/i.test(f)) continue;
+    const root = worktreeRoot(f, dir);
+    const inLog = samePath(f, path.resolve(root, cfg.workLog)) || (cfg.workLogDir && isInside(f, path.resolve(root, cfg.workLogDir)));
+    if (!inLog) continue;
+    try { const m = fs.statSync(f).mtimeMs; if (!best || m > best.m) best = { f, m }; } catch { /* deleted */ }
+  }
+  return best;
+}
+
+// Shown once per entry write, so it doesn't repeat every turn after.
+function firstTimeFor(sessionId, mark) {
+  const file = path.join(os.tmpdir(), 'claude-workflow', `${String(sessionId || 'unknown').replace(/[^\w-]/g, '_')}.boundary`);
+  try { if (fs.readFileSync(file, 'utf8') === mark) return false; } catch { /* first time */ }
+  try { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, mark); } catch { /* best effort */ }
+  return true;
+}
+
+function longSessionNote(input, cfg, changed, dir) {
+  let size;
+  try { size = input.transcript_path ? fs.statSync(input.transcript_path).size : 0; } catch { return null; }
+  if (size > cfg.longSessionBytes) {
+    return 'Long session. Suggest to Shlomo that the next task start in a new session: write or point to a docs/handoffs/ file and name it (see "Session boundaries" in CLAUDE.md).';
+  }
+  const entry = size > cfg.taskEndBytes ? entryWritten(changed, dir, cfg) : null;
+  if (entry && firstTimeFor(input.session_id, `${entry.f}|${entry.m}`)) {
+    return 'A task just closed (work log entry written) and the session is past the task-boundary size. Suggest to Shlomo that the next task start in a new session, naming the handoff file to open with.';
+  }
   return null;
 }
 
@@ -54,7 +83,7 @@ readStdin().then(input => {
   const dir = projectDir(input);
   const cfg = workflowConfig(dir);
   const changed = readChanged(input.session_id).filter(f => isInside(f, dir));
-  const note = longSessionNote(input, cfg);
+  const note = longSessionNote(input, cfg, changed, dir);
   const since = changedSince(input.session_id);
 
   const problems = [];
