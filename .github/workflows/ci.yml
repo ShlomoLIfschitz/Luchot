@@ -36,7 +36,7 @@ jobs:
 
       # Pure node:test scripts (no device): .ics parser, device-sync plan, reminder config, holiday display.
       - name: Script tests
-        run: npm run test:ics && npm run test:sync && npm run test:reminders && npm run test:holidays
+        run: npm run test:ics && npm run test:sync && npm run test:reminders && npm run test:holidays && npm run test:manifest
 
       - name: Expo doctor
         run: npx expo-doctor

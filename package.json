@@ -12,6 +12,7 @@
     "test:sync": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-device-sync.ts",
     "test:reminders": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-reminder-config.ts",
     "test:holidays": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-holiday-display.ts",
+    "test:manifest": "node --experimental-strip-types --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/test-android-manifest.ts",
     "postinstall": "node scripts/patch-expo-sqlite-imports.cjs"
   },
   "dependencies": {
