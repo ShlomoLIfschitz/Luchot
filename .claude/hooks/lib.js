@@ -23,7 +23,9 @@ function workflowConfig(dir) {
   // stopMode "remind" (default) tells the user what is missing; "block" makes
   // Claude keep going. Stop fires at the end of every turn, not only at the end
   // of a session, so "block" forces a commit before every reply.
-  const defaults = { workLog: 'WORK_LOG.md', workLogDir: null, requireCommit: true, stopMode: 'remind', longSessionBytes: 3 * 1024 * 1024 };
+  const defaults = { workLog: 'WORK_LOG.md', workLogDir: null, requireCommit: true, stopMode: 'remind',
+    // Transcript sizes that trigger a "start a new session" note (about 300K / 150K tokens).
+    longSessionBytes: Math.round(1.2 * 1024 * 1024), taskEndBytes: Math.round(0.6 * 1024 * 1024) };
   try {
     return { ...defaults, ...JSON.parse(fs.readFileSync(path.join(dir, '.claude', 'workflow.json'), 'utf8')) };
   } catch {
